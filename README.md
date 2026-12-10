@@ -66,6 +66,7 @@ needing a token or API key.
 | `MATCH_CHANNEL_ID` | no | Channel for finished-match posts |
 | `DATA_DIR` | no | Link/state storage (default `./data`) |
 | `AUTO_DEPLOY_COMMANDS` | no | Set `false` to skip command registration on boot |
+| `API_ENABLED` | no | Set `true` to serve the read-only tracker API on `WEBHOOK_PORT` |
 
 ## Deploying to WitherPanel
 
@@ -90,6 +91,28 @@ dashboard with the `match.ended` event. The endpoint path is
 `POST /webhooks/statscc` and `GET /health` is available for checks. Because
 deliveries come through Cloudflare, allowlist nothing by IP — the signature is
 what proves a delivery is genuine.
+
+## Tracker API
+
+With `API_ENABLED=true`, the same HTTP server that handles the webhook also
+serves a small read-only API for the desktop tracker, so the stats.cc key never
+leaves the server:
+
+```
+GET /api/health
+GET /api/config
+GET /api/profile/{platform}/{username}
+GET /api/profile/{profile_id}
+GET /api/profile/{profile_id}/matches?limit=5
+GET /api/profile/{profile_id}/operators
+GET /api/compare?platform=pc&a=Name&b=Name
+GET /api/leaderboard?stat=rp&platform=all
+```
+
+Responses are the stats.cc entities unchanged. Profiles are cached for 60 s,
+matches 45 s, operators 5 minutes and leaderboards 2 minutes; each client
+address is limited to 60 requests a minute. The API is read-only and never
+returns the API key.
 
 ## Quotas and caching
 

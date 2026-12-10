@@ -1,0 +1,385 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { Client } from "discord.js";
+import { matchEndedEmbed, type LinkedPlayer } from "../format.js";
+import type { GameData } from "../game.js";
+import { log, logError } from "../log.js";
+import { StatsCCError, type StatsCCClient } from "../statscc/client.js";
+import type {
+  MatchEndedEvent,
+  MatchEndedEventData,
+  StatsCCEvent,
+} from "../statscc/types.js";
+import type { LinkStore } from "../store.js";
+import type { EventDedup } from "../webhooks/dedup.js";
+import {
+  WebhookConfigError,
+  WebhookVerificationError,
+  verifyStatsccWebhook,
+} from "../webhooks/verify.js";
+
+const MAX_BODY_BYTES = 1_000_000;
+const RATE_LIMIT_PER_MINUTE = 60;
+const RATE_WINDOW_MS = 60_000;
+
+export interface ApiOptions {
+  client: StatsCCClient;
+  game: GameData;
+}
+
+export interface HttpServerOptions {
+  port: number;
+  /** Omit to serve the tracker API only. */
+  secret?: string;
+  channelId?: string;
+  client: Client;
+  game: GameData;
+  links: LinkStore;
+  dedup: EventDedup;
+  api?: ApiOptions;
+}
+
+class BodyTooLargeError extends Error {}
+
+async function readBody(request: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buffer.length;
+    if (size > MAX_BODY_BYTES) throw new BodyTooLargeError();
+    chunks.push(buffer);
+  }
+  return Buffer.concat(chunks);
+}
+
+function headerRecord(request: IncomingMessage): Record<string, string | string[] | undefined> {
+  return request.headers;
+}
+
+// ---- Tracker API ------------------------------------------------------
+
+interface CacheEntry {
+  expires: number;
+  value: unknown;
+}
+
+const cache = new Map<string, CacheEntry>();
+const rateBuckets = new Map<string, { count: number; reset: number }>();
+
+async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+  const hit = cache.get(key);
+  if (hit && hit.expires > Date.now()) return hit.value as T;
+  const value = await load();
+  cache.set(key, { expires: Date.now() + ttlMs, value });
+  return value;
+}
+
+function rateLimited(address: string): boolean {
+  const now = Date.now();
+  const bucket = rateBuckets.get(address);
+  if (!bucket || bucket.reset <= now) {
+    rateBuckets.set(address, { count: 1, reset: now + RATE_WINDOW_MS });
+    return false;
+  }
+  bucket.count += 1;
+  return bucket.count > RATE_LIMIT_PER_MINUTE;
+}
+
+function sendJson(response: ServerResponse, status: number, body: unknown): void {
+  const payload = JSON.stringify(body);
+  response.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "access-control-allow-origin": "*",
+    "access-control-allow-headers": "content-type",
+    "cache-control": "no-store",
+  });
+  response.end(payload);
+}
+
+function upstreamError(response: ServerResponse, error: unknown): void {
+  if (error instanceof StatsCCError) {
+    const status = error.status >= 400 && error.status < 600 ? error.status : 502;
+    sendJson(response, status, {
+      error: error.kind,
+      message: error.message,
+      request_id: error.requestId,
+    });
+    return;
+  }
+  logError("API request failed:", error);
+  sendJson(response, 500, { error: "internal", message: "Internal server error" });
+}
+
+function decode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+async function handleApi(
+  request: IncomingMessage,
+  response: ServerResponse,
+  url: URL,
+  api: ApiOptions,
+): Promise<void> {
+  const address = request.socket.remoteAddress ?? "unknown";
+  if (rateLimited(address)) {
+    sendJson(response, 429, { error: "rate_limited", message: "Too many requests" });
+    return;
+  }
+
+  const parts = url.pathname.split("/").filter(Boolean).map(decode);
+  // ["api", ...]
+  const route = parts[1];
+  const { client, game } = api;
+
+  try {
+    if (route === "health") {
+      sendJson(response, 200, { ok: true });
+      return;
+    }
+
+    if (route === "config") {
+      await game.ensure();
+      sendJson(response, 200, game.getConfig());
+      return;
+    }
+
+    if (route === "profile") {
+      // /api/profile/{platform}/{username}  -> length 4
+      // /api/profile/{profile_id}           -> length 3
+      // /api/profile/{id}/matches|operators -> length 5
+      if (parts.length === 4) {
+        const platform = parts[2]!;
+        const username = parts[3]!;
+        const profile = await cached(
+          `profile:${platform.toLowerCase()}:${username.toLowerCase()}`,
+          60_000,
+          () => client.getProfileByUsername(platform, username),
+        );
+        sendJson(response, 200, profile);
+        return;
+      }
+
+      if (parts.length === 3) {
+        const profile = await cached(`profile-id:${parts[2]}`, 60_000, () =>
+          client.getProfile(parts[2]!),
+        );
+        sendJson(response, 200, profile);
+        return;
+      }
+
+      if (parts.length === 5) {
+        const profileId = parts[2]!;
+        const leafName = parts[4]!;
+        if (leafName === "matches") {
+          const limit = Math.min(Math.max(Number(url.searchParams.get("limit") ?? 5), 1), 20);
+          const matches = await cached(`matches:${profileId}:${limit}`, 45_000, () =>
+            client.getProfileMatches(profileId, { limit, playlist: "ranked" }),
+          );
+          sendJson(response, 200, matches);
+          return;
+        }
+        if (leafName === "operators") {
+          const operators = await cached(`operators:${profileId}`, 300_000, () =>
+            client.getProfileOperators(profileId),
+          );
+          sendJson(response, 200, operators);
+          return;
+        }
+      }
+
+      sendJson(response, 404, { error: "not_found", message: "Unknown profile route" });
+      return;
+    }
+
+    if (route === "compare") {
+      const platform = url.searchParams.get("platform") ?? "pc";
+      const a = url.searchParams.get("a");
+      const b = url.searchParams.get("b");
+      if (!a || !b) {
+        sendJson(response, 400, { error: "bad_request", message: "a and b are required" });
+        return;
+      }
+      const [first, second] = await Promise.all([
+        cached(`profile:${platform.toLowerCase()}:${a.toLowerCase()}`, 60_000, () =>
+          client.getProfileByUsername(platform, a),
+        ),
+        cached(`profile:${platform.toLowerCase()}:${b.toLowerCase()}`, 60_000, () =>
+          client.getProfileByUsername(platform, b),
+        ),
+      ]);
+      sendJson(response, 200, { a: first, b: second });
+      return;
+    }
+
+    if (route === "leaderboard") {
+      const stat = url.searchParams.get("stat") ?? "rp";
+      const platform = url.searchParams.get("platform") ?? "all";
+      const allowedStats = ["rp", "wins", "losses", "abandons", "kills", "deaths"];
+      const allowedPlatforms = ["all", "pc", "console"];
+      if (!allowedStats.includes(stat) || !allowedPlatforms.includes(platform)) {
+        sendJson(response, 400, { error: "bad_request", message: "Unsupported stat or platform" });
+        return;
+      }
+      await game.ensure();
+      const board = await cached(`leaderboard:${stat}:${platform}`, 120_000, () =>
+        client.getRankedLeaderboard({
+          stat: stat as "rp",
+          platform: platform as "all",
+          season: game.currentSeason(),
+          perPage: 10,
+        }),
+      );
+      sendJson(response, 200, board);
+      return;
+    }
+
+    sendJson(response, 404, { error: "not_found", message: "Unknown API route" });
+  } catch (error) {
+    upstreamError(response, error);
+  }
+}
+
+/**
+ * One HTTP server for the stats.cc webhook and the tracker API. The webhook
+ * route is only live when a signing secret is configured; the API route is
+ * only live when `apiEnabled` is set.
+ */
+export function startHttpServer(options: HttpServerOptions): Server {
+  let queue: Promise<void> = Promise.resolve();
+
+  const enqueue = (event: StatsCCEvent): void => {
+    queue = queue
+      .then(() => processEvent(event, options))
+      .catch((error) => logError("Webhook processing failed:", error));
+  };
+
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url ?? "/", "http://localhost");
+
+    if (request.method === "OPTIONS" && url.pathname.startsWith("/api/")) {
+      response.writeHead(204, {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET, OPTIONS",
+        "access-control-allow-headers": "content-type",
+      });
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/health") {
+      response.writeHead(200, { "content-type": "text/plain" }).end("ok");
+      return;
+    }
+
+    if (url.pathname.startsWith("/api/")) {
+      if (!options.api) {
+        response.writeHead(404).end();
+        return;
+      }
+      await handleApi(request, response, url, options.api);
+      return;
+    }
+
+    if (url.pathname !== "/webhooks/statscc") {
+      response.writeHead(404).end();
+      return;
+    }
+    if (!options.secret) {
+      response.writeHead(404).end();
+      return;
+    }
+    if (request.method !== "POST") {
+      response.writeHead(405).end();
+      return;
+    }
+
+    let body: Buffer;
+    try {
+      body = await readBody(request);
+    } catch (error) {
+      if (error instanceof BodyTooLargeError) {
+        response.writeHead(413).end();
+        request.destroy();
+        return;
+      }
+      logError("Could not read webhook body:", error);
+      response.writeHead(400).end();
+      return;
+    }
+
+    let event: StatsCCEvent;
+    try {
+      event = verifyStatsccWebhook(body, headerRecord(request), options.secret);
+    } catch (error) {
+      if (error instanceof WebhookConfigError) {
+        logError("Webhook secret is misconfigured:", error.message);
+        response.writeHead(500).end();
+        return;
+      }
+      if (error instanceof WebhookVerificationError) {
+        log("Rejected webhook delivery:", error.message);
+        response.writeHead(400).end();
+        return;
+      }
+      throw error;
+    }
+
+    if (options.dedup.has(event.id)) {
+      response.writeHead(204).end();
+      return;
+    }
+    options.dedup.add(event.id);
+
+    response.writeHead(204).end();
+    enqueue(event);
+  });
+
+  server.listen(options.port, () => {
+    const features = [
+      options.api ? "tracker API" : null,
+      options.secret ? "stats.cc webhook" : null,
+    ].filter(Boolean);
+    log(`HTTP server on :${options.port} (${features.join(", ") || "health only"})`);
+  });
+  server.on("error", (error) => logError("HTTP server error:", error));
+
+  return server;
+}
+
+async function processEvent(event: StatsCCEvent, options: HttpServerOptions): Promise<void> {
+  if (event.type !== "match.ended") return;
+
+  const data = event.data as MatchEndedEventData;
+  const linked = options.links.findManyByProfileIds(data.profiles.map((player) => player.profile_id));
+  if (linked.length === 0) return;
+
+  if (!options.channelId) {
+    log("Match feed has linked players but MATCH_CHANNEL_ID is not set; skipping post.");
+    return;
+  }
+
+  let channel;
+  try {
+    channel = await options.client.channels.fetch(options.channelId);
+  } catch (error) {
+    logError(`Could not fetch match feed channel ${options.channelId}:`, error);
+    return;
+  }
+  if (!channel || !channel.isSendable()) {
+    logError(`Match feed channel ${options.channelId} is not a sendable channel.`);
+    return;
+  }
+
+  const players: LinkedPlayer[] = linked.map((record) => ({
+    discordId: record.discordId,
+    profileId: record.profileId,
+  }));
+
+  await channel.send({
+    embeds: [matchEndedEmbed(event as MatchEndedEvent, players, options.game)],
+    allowedMentions: { users: players.map((player) => player.discordId) },
+  });
+}

@@ -11,6 +11,8 @@ export interface BotConfig {
   matchChannelId?: string;
   dataDir: string;
   autoDeployCommands: boolean;
+  /** Serve the read-only tracker API on webhookPort. */
+  apiEnabled: boolean;
 }
 
 function optional(value: string | undefined): string | undefined {
@@ -80,5 +82,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
     matchChannelId: optional(env.MATCH_CHANNEL_ID),
     dataDir: resolve(optional(env.DATA_DIR) ?? "./data"),
     autoDeployCommands: (optional(env.AUTO_DEPLOY_COMMANDS) ?? "true").toLowerCase() !== "false",
+    apiEnabled: (optional(env.API_ENABLED) ?? "false").toLowerCase() === "true",
   };
 }

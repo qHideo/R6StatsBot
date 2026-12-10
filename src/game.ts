@@ -82,6 +82,11 @@ export class GameData implements GameLabels {
     return this.config !== null;
   }
 
+  /** The cached config; call ensure() first. */
+  getConfig(): ConfigEntity {
+    return this.c;
+  }
+
   private get c(): ConfigEntity {
     if (this.config === null) throw new Error("Game data was not loaded");
     return this.config;

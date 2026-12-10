@@ -8,7 +8,7 @@ import { log, logError } from "./log.js";
 import { StatsCCClient } from "./statscc/client.js";
 import { LinkStore } from "./store.js";
 import { EventDedup } from "./webhooks/dedup.js";
-import { startWebhookServer } from "./webhooks/server.js";
+import { startHttpServer } from "./http/server.js";
 
 const config = loadConfig();
 const api = new StatsCCClient(config.statsccApiKey);
@@ -37,11 +37,11 @@ client.once(Events.ClientReady, async (ready) => {
     }
   }
 
-  if (config.statsccWebhookSecret) {
-    if (!config.matchChannelId) {
+  if (config.statsccWebhookSecret || config.apiEnabled) {
+    if (config.statsccWebhookSecret && !config.matchChannelId) {
       log("MATCH_CHANNEL_ID is empty; verified webhook events will be ignored.");
     }
-    startWebhookServer({
+    startHttpServer({
       port: config.webhookPort,
       secret: config.statsccWebhookSecret,
       channelId: config.matchChannelId,
@@ -49,9 +49,10 @@ client.once(Events.ClientReady, async (ready) => {
       game,
       links,
       dedup: new EventDedup(resolve(config.dataDir, "webhook-events.json")),
+      api: config.apiEnabled ? { client: api, game } : undefined,
     });
   } else {
-    log("Match feed disabled (STATSCC_WEBHOOK_SECRET is not set).");
+    log("Match feed and tracker API disabled (set API_ENABLED=true to serve the app).");
   }
 });
 
