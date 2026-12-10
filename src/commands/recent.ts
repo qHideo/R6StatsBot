@@ -1,28 +1,27 @@
 import { SlashCommandBuilder } from "discord.js";
 import { recentMatchesEmbed } from "../format.js";
-import { addPlatformOption, runCommand } from "./util.js";
+import { runCommand, withPlatformChoices } from "./util.js";
 import type { Command } from "./types.js";
 
 export const recentCommand: Command = {
-  data: addPlatformOption(
-    new SlashCommandBuilder()
-      .setName("recent")
-      .setDescription("Recent Rainbow Six Siege matches for a player")
-      .addStringOption((option) =>
-        option
-          .setName("username")
-          .setDescription("Current in-game username")
-          .setRequired(true)
-          .setMaxLength(64),
-      )
-      .addIntegerOption((option) =>
-        option
-          .setName("count")
-          .setDescription("How many matches to show (default 5)")
-          .setMinValue(1)
-          .setMaxValue(10),
-      ),
-  ),
+  data: new SlashCommandBuilder()
+    .setName("recent")
+    .setDescription("Recent Rainbow Six Siege matches for a player")
+    .addStringOption((option) => withPlatformChoices(option.setName("platform")))
+    .addStringOption((option) =>
+      option
+        .setName("username")
+        .setDescription("Current in-game username")
+        .setRequired(true)
+        .setMaxLength(64),
+    )
+    .addIntegerOption((option) =>
+      option
+        .setName("count")
+        .setDescription("How many matches to show (default 5)")
+        .setMinValue(1)
+        .setMaxValue(10),
+    ),
 
   async execute(interaction, context) {
     await runCommand(interaction, async () => {

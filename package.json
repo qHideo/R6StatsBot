@@ -12,7 +12,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/verify.test.ts test/format.test.ts test/statscc.test.ts test/config.test.ts",
+    "test": "tsx --test test/verify.test.ts test/format.test.ts test/statscc.test.ts test/config.test.ts test/commands.test.ts",
     "demo": "tsx src/demo.ts",
     "deploy": "tsx src/deploy-commands.ts"
   },
