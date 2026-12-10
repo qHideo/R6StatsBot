@@ -2,10 +2,13 @@ import type {
   ConfigEntity,
   FullProfileEntity,
   LeaderboardEntity,
+  MatchDetailsEntity,
   PaginatedEntity,
   PlatformSlug,
   ProfileMatchEntity,
   ProfileOperatorStatsEntity,
+  ProfileSummaryEntity,
+  RankedSeasonSessionEntity,
   SearchProfileEntity,
   SeasonModeRecordEntity,
   StatsCCEvent,
@@ -221,6 +224,30 @@ export class StatsCCClient {
       `/v2/profiles/${encodeURIComponent(profileId)}/operators`,
       { query: options },
     );
+  }
+
+  getProfileSessions(
+    profileId: string,
+    options: { playlist?: string } = {},
+  ): Promise<RankedSeasonSessionEntity[]> {
+    return this.request<RankedSeasonSessionEntity[]>(
+      `/v2/profiles/${encodeURIComponent(profileId)}/sessions`,
+      { query: options },
+    );
+  }
+
+  getProfileSummary(
+    profileId: string,
+    options: { playlist?: string; start_date?: string; end_date?: string } = {},
+  ): Promise<ProfileSummaryEntity> {
+    return this.request<ProfileSummaryEntity>(
+      `/v2/profiles/${encodeURIComponent(profileId)}/summary`,
+      { query: options },
+    );
+  }
+
+  getMatch(matchId: string): Promise<MatchDetailsEntity> {
+    return this.request<MatchDetailsEntity>(`/v2/matches/${encodeURIComponent(matchId)}`);
   }
 
   searchProfiles(

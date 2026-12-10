@@ -29,6 +29,56 @@ export interface EntitlementEntity {
   stage?: string | null;
 }
 
+export interface ProfileSummaryEntity {
+  abandons: number;
+  deaths: number;
+  draws: number;
+  kills: number;
+  losses: number;
+  matches: number;
+  rank_points_delta: number;
+  streak: number;
+  wins: number;
+}
+
+export interface KillFeedEntity {
+  killer_profile_id: string;
+  victim_profile_id: string;
+}
+
+export interface MatchRoundPlayerSummaryEntity {
+  profile_id: string;
+  operator?: string | null;
+  outcome: string;
+  kills: number;
+  deaths: number;
+  assists: number;
+  headshots: number;
+  opening_kills: number;
+  opening_deaths: number;
+  clutch: number;
+  trades: number;
+  team_kills: number;
+  team_deaths: number;
+  suicides: number;
+}
+
+export interface MatchRoundEntity {
+  index: number;
+  end_reason: string;
+  winner_team?: number | null;
+  scores: number[];
+  kill_feed: KillFeedEntity[];
+  player_summaries: MatchRoundPlayerSummaryEntity[];
+}
+
+export interface MatchDetailsEntity extends BaseMatchEntity {
+  parties: string[][];
+  player_summaries: MatchPlayerSummaryEntity[];
+  profiles: BaseProfileEntity[];
+  rounds: MatchRoundEntity[];
+}
+
 export interface BaseProfileEntity {
   id: string;
   user_id: string;

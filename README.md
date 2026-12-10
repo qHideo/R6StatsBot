@@ -105,6 +105,9 @@ GET /api/profile/{platform}/{username}
 GET /api/profile/{profile_id}
 GET /api/profile/{profile_id}/matches?limit=5
 GET /api/profile/{profile_id}/operators
+GET /api/profile/{profile_id}/sessions?playlist=ranked
+GET /api/profile/{profile_id}/summary?playlist=ranked&start_date=...&end_date=...
+GET /api/match/{match_id}
 GET /api/compare?platform=pc&a=Name&b=Name
 GET /api/leaderboard?stat=rp&platform=all
 ```

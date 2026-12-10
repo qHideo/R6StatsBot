@@ -189,6 +189,26 @@ async function handleApi(
           sendJson(response, 200, operators);
           return;
         }
+        if (leafName === "sessions") {
+          const playlist = url.searchParams.get("playlist") ?? "ranked";
+          const sessions = await cached(`sessions:${profileId}:${playlist}`, 60_000, () =>
+            client.getProfileSessions(profileId, { playlist }),
+          );
+          sendJson(response, 200, sessions);
+          return;
+        }
+        if (leafName === "summary") {
+          const playlist = url.searchParams.get("playlist") ?? "ranked";
+          const start = url.searchParams.get("start_date") ?? undefined;
+          const end = url.searchParams.get("end_date") ?? undefined;
+          const summary = await cached(
+            `summary:${profileId}:${playlist}:${start ?? ""}:${end ?? ""}`,
+            60_000,
+            () => client.getProfileSummary(profileId, { playlist, start_date: start, end_date: end }),
+          );
+          sendJson(response, 200, summary);
+          return;
+        }
       }
 
       sendJson(response, 404, { error: "not_found", message: "Unknown profile route" });
@@ -234,6 +254,17 @@ async function handleApi(
         }),
       );
       sendJson(response, 200, board);
+      return;
+    }
+
+    if (route === "match") {
+      const matchId = parts[2];
+      if (!matchId) {
+        sendJson(response, 400, { error: "bad_request", message: "Missing match id" });
+        return;
+      }
+      const match = await cached(`match:${matchId}`, 300_000, () => client.getMatch(matchId));
+      sendJson(response, 200, match);
       return;
     }
 
