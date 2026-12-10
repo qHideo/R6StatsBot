@@ -1,5 +1,6 @@
 import { banCommand } from "./ban.js";
 import { compareCommand } from "./compare.js";
+import { helpCommand } from "./help.js";
 import { leaderboardCommand } from "./leaderboard.js";
 import { linkCommand } from "./link.js";
 import { operatorsCommand } from "./operators.js";
@@ -15,6 +16,7 @@ export const commands: Command[] = [
   banCommand,
   leaderboardCommand,
   linkCommand,
+  helpCommand,
 ];
 
 export const commandData = commands.map((command) => command.data.toJSON());

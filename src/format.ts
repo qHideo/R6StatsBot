@@ -111,12 +111,13 @@ export function profileEmbed(profile: FullProfileEntity, game: GameLabels): Embe
     .setDescription(`${game.seasonLabel(season)} · ${game.modeLabel(game.rankedMode())}`)
     .setColor(flagged ? COLORS.red : record ? game.rankColor(record.rank) : COLORS.grey)
     .setTimestamp(Date.parse(profile.fetched_at) || Date.now())
-    .setFooter({ text: `Level ${fmtInt(profile.level)} · stats.cc` });
+    .setFooter({ text: "Powered by stats.cc" });
 
   if (profile.avatar_url) embed.setThumbnail(profile.avatar_url);
   if (profile.vanity) embed.setURL(`https://stats.cc/siege/@${encodeURIComponent(profile.vanity)}`);
 
   embed.addFields(
+    { name: "Level", value: fmtInt(profile.level), inline: true },
     { name: "Peak rank", value: peakLine, inline: true },
     { name: "Headshot", value: fmtPct(profile.hs), inline: true },
     {
@@ -189,7 +190,7 @@ export function recentMatchesEmbed(
         : `${game.seasonLabel(game.currentSeason())} · newest first`,
     )
     .setColor(color)
-    .setFooter({ text: `${matches.length} match${matches.length === 1 ? "" : "es"} · stats.cc` });
+    .setFooter({ text: `${matches.length} match${matches.length === 1 ? "" : "es"} · Powered by stats.cc` });
 
   if (rows.length > 0) embed.addFields(rows);
   return embed;
@@ -239,7 +240,7 @@ export function compareEmbed(a: FullProfileEntity, b: FullProfileEntity, game: G
         modeB ? `${fmtInt(modeB.wins)}–${fmtInt(modeB.losses)}` : "—",
       ),
     )
-    .setFooter({ text: "stats.cc" });
+    .setFooter({ text: "Powered by stats.cc" });
 }
 
 export function operatorsEmbed(
@@ -256,7 +257,7 @@ export function operatorsEmbed(
         : `${game.seasonLabel(game.currentSeason())} · by rounds played`,
     )
     .setColor(COLORS.neutral)
-    .setFooter({ text: "stats.cc" });
+    .setFooter({ text: "Powered by stats.cc" });
 
   if (top.length === 0) return embed;
 
@@ -288,7 +289,7 @@ export function banEmbed(profile: FullProfileEntity, game: GameLabels): EmbedBui
   const embed = new EmbedBuilder()
     .setTitle(`Ban check — ${profile.username}`)
     .setColor(clean ? COLORS.green : COLORS.red)
-    .setFooter({ text: `stats.cc · profile ${profile.id.slice(0, 8)}` });
+    .setFooter({ text: `Powered by stats.cc · profile ${profile.id.slice(0, 8)}` });
 
   if (clean) {
     embed.setDescription("No active Ubisoft or third-party bans on record.");
@@ -372,7 +373,7 @@ export function leaderboardEmbed(
     .setDescription(lines.length > 0 ? lines.join("\n") : "No entries on this page.")
     .setColor(COLORS.gold)
     .setFooter({
-      text: `${platformLabel} · ${game.seasonLabel(board.season ?? game.currentSeason())} · page ${board.pagination.page}/${Math.max(board.pagination.total_pages, 1)} · stats.cc`,
+      text: `${platformLabel} · ${game.seasonLabel(board.season ?? game.currentSeason())} · page ${board.pagination.page}/${Math.max(board.pagination.total_pages, 1)} · Powered by stats.cc`,
     });
 
   if (board.last_updated) embed.setTimestamp(Date.parse(board.last_updated) || Date.now());
@@ -398,7 +399,7 @@ export function matchEndedEmbed(
     .setDescription(`Final score **${event.data.scores[0] ?? 0}–${event.data.scores[1] ?? 0}**`)
     .setColor(players.length === 0 ? COLORS.neutral : anyWin ? COLORS.green : COLORS.red)
     .setTimestamp(Date.parse(event.data.ended_at) || Date.now())
-    .setFooter({ text: `${game.seasonLabel(event.data.season)} · stats.cc` });
+    .setFooter({ text: `${game.seasonLabel(event.data.season)} · Powered by stats.cc` });
 
   for (const player of players) {
     const link = byProfile.get(player.profile_id)!;

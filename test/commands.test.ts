@@ -29,5 +29,14 @@ test("slash command options satisfy Discord's ordering rules", () => {
 
 test("all expected commands are registered", () => {
   const names = commandData.map((command) => command.name).sort();
-  assert.deepEqual(names, ["ban", "compare", "leaderboard", "link", "operators", "recent", "stats"]);
+  assert.deepEqual(names, [
+    "ban",
+    "compare",
+    "help",
+    "leaderboard",
+    "link",
+    "operators",
+    "recent",
+    "stats",
+  ]);
 });

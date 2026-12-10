@@ -147,6 +147,28 @@ test("leaderboard embed renders positions and values", () => {
   assert.ok(embed.description?.includes("5,120"));
 });
 
+test("every embed that shows stats.cc data carries the required credit", () => {
+  const embeds = [
+    profileEmbed(sampleProfile, sampleGame),
+    recentMatchesEmbed(sampleProfile, sampleMatches, sampleGame),
+    compareEmbed(sampleProfile, sampleSecondProfile, sampleGame),
+    operatorsEmbed(sampleProfile, [], sampleGame),
+    banEmbed(sampleProfile, sampleGame),
+    leaderboardEmbed(sampleLeaderboard, sampleGame, "PC"),
+    matchEndedEmbed(
+      sampleMatchEndedEvent,
+      [{ discordId: "123", profileId: sampleProfile.id }],
+      sampleGame,
+    ),
+  ];
+  for (const embed of embeds) {
+    assert.ok(
+      embed.toJSON().footer?.text?.includes("Powered by stats.cc"),
+      "footer is missing the stats.cc credit",
+    );
+  }
+});
+
 test("match feed embed mentions linked players only", () => {
   const embed = matchEndedEmbed(
     sampleMatchEndedEvent,
