@@ -1,0 +1,27 @@
+{
+  "name": "r6-stats-bot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Discord bot for Rainbow Six Siege stats, powered by the stats.cc API",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/verify.test.ts test/format.test.ts test/statscc.test.ts test/config.test.ts",
+    "demo": "tsx src/demo.ts",
+    "deploy": "tsx src/deploy-commands.ts"
+  },
+  "dependencies": {
+    "discord.js": "^14.28.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}
