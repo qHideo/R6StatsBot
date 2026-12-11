@@ -8,6 +8,8 @@ export interface LinkRecord {
   username: string;
   profileId: string;
   linkedAt: string;
+  /** DM the Discord user when their linked profile finishes a match. Defaults to true. */
+  notifyOnMatch?: boolean;
 }
 
 interface StoredLinks {
@@ -49,9 +51,21 @@ export class LinkStore {
 
   link(record: LinkRecord): LinkRecord | undefined {
     const previous = this.records.get(record.discordId);
-    this.records.set(record.discordId, record);
+    this.records.set(record.discordId, {
+      ...record,
+      notifyOnMatch: record.notifyOnMatch ?? previous?.notifyOnMatch ?? true,
+    });
     this.persist();
     return previous;
+  }
+
+  setNotify(discordId: string, enabled: boolean): LinkRecord | undefined {
+    const record = this.records.get(discordId);
+    if (!record) return undefined;
+    const updated = { ...record, notifyOnMatch: enabled };
+    this.records.set(discordId, updated);
+    this.persist();
+    return updated;
   }
 
   unlink(discordId: string): LinkRecord | undefined {

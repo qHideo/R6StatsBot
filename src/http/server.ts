@@ -427,6 +427,25 @@ async function processEvent(event: StatsCCEvent, options: HttpServerOptions): Pr
   const linked = options.links.findManyByProfileIds(data.profiles.map((player) => player.profile_id));
   if (linked.length === 0) return;
 
+  const players: LinkedPlayer[] = linked.map((record) => ({
+    discordId: record.discordId,
+    profileId: record.profileId,
+  }));
+  const embed = matchEndedEmbed(event as MatchEndedEvent, players, options.game);
+
+  // Match-update DMs are independent of channel routing, so a linked user still
+  // gets their result before a server has configured /config match-channel.
+  for (const record of linked) {
+    if (record.notifyOnMatch === false) continue;
+    try {
+      const user = await options.client.users.fetch(record.discordId);
+      await user.send({ embeds: [embed] });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      log(`Could not DM match update to ${record.discordId}: ${reason}`);
+    }
+  }
+
   // Once a guild saves /config, per-guild settings win. The env channel is a
   // legacy fallback for a bot that has not been configured through Discord yet.
   const guildConfigs = options.guilds.listAll();
@@ -436,21 +455,15 @@ async function processEvent(event: StatsCCEvent, options: HttpServerOptions): Pr
       .filter((guild) => guild.matchFeedEnabled && guild.matchChannelId)
       .map((guild) => guild.matchChannelId as string);
     if (targets.length === 0) {
-      log("Match feed is configured for guilds but no guild has an enabled channel; skipping post.");
+      log("Match feed is configured for guilds but no guild has an enabled channel; DMs were still sent.");
       return;
     }
   } else if (options.channelId) {
     targets = [options.channelId];
   } else {
-    log("Match feed has linked players but no guild channel or MATCH_CHANNEL_ID is set; skipping post.");
+    log("Match feed has linked players but no guild channel or MATCH_CHANNEL_ID is set; DMs were still sent.");
     return;
   }
-
-  const players: LinkedPlayer[] = linked.map((record) => ({
-    discordId: record.discordId,
-    profileId: record.profileId,
-  }));
-  const embed = matchEndedEmbed(event as MatchEndedEvent, players, options.game);
 
   for (const channelId of new Set(targets)) {
     try {

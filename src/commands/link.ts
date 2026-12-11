@@ -38,6 +38,17 @@ export const linkCommand: Command = {
       subcommand.setName("remove").setDescription("Remove your linked profile"),
     )
     .addSubcommand((subcommand) =>
+      subcommand
+        .setName("notify")
+        .setDescription("Choose whether match updates are sent to your DMs")
+        .addBooleanOption((option) =>
+          option
+            .setName("enabled")
+            .setDescription("DM me when my linked profile finishes a match")
+            .setRequired(true),
+        ),
+    )
+    .addSubcommand((subcommand) =>
       subcommand.setName("show").setDescription("Show your linked profile"),
     ),
 
@@ -100,10 +111,21 @@ export const linkCommand: Command = {
           return;
         }
 
+        if (subcommand === "notify") {
+          const enabled = interaction.options.getBoolean("enabled", true);
+          const updated = context.links.setNotify(interaction.user.id, enabled);
+          await interaction.editReply({
+            content: updated
+              ? `Match-update DMs are now ${enabled ? "on" : "off"}.`
+              : "Link a profile with `/link add` before changing notifications.",
+          });
+          return;
+        }
+
         const record = context.links.get(interaction.user.id);
         await interaction.editReply({
           content: record
-            ? `Linked to **${record.username}** (${record.platform}) · linked ${rel(record.linkedAt)}\nProfile id: \`${record.profileId}\``
+            ? `Linked to **${record.username}** (${record.platform}) · linked ${rel(record.linkedAt)}\nProfile id: \`${record.profileId}\`\nMatch-update DMs: ${record.notifyOnMatch === false ? "off" : "on"}`
             : "You have no linked profile. Use `/link add` first.",
         });
       },

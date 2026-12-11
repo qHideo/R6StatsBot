@@ -15,7 +15,7 @@ feed that posts a result card when a linked player finishes a game.
 | `/operators <platform> <username>` | Top operators this season by rounds played |
 | `/ban <platform> <username>` | Ubisoft bans, third-party bans and cheat flags |
 | `/leaderboard [stat] [platform]` | Top 10 on the current season's ranked board |
-| `/link add\|remove\|show` | Link your Discord account to a profile for the match feed |
+| `/link add\|remove\|notify\|show` | Link your profile; `/link notify false` opts out of match-update DMs |
 | `/config match-channel\|match-feed\|timezone\|status` | Per-server settings; requires Manage Server |
 
 Platforms are `pc`, `playstation` and `xbox`. Usernames are the **current**
@@ -75,6 +75,11 @@ needing a token or API key.
 per-guild SQLite table in `DATA_DIR/siegestats.db` controls match routing, so
 one bot can serve several Discord servers without posting every match into the
 same channel.
+
+Linked users also receive a DM when a `match.ended` event includes their profile.
+DMs are on by default; `/link notify false` opts out, and `/link show` reports
+the current setting. DMs are independent of channel routing and require the user
+to share a server with the bot and have DMs open.
 
 ## Deploying to WitherPanel
 
