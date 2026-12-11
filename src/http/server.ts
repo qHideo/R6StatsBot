@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import type { Client } from "discord.js";
+import type { Client, EmbedBuilder } from "discord.js";
 import { matchEndedEmbed, type LinkedPlayer } from "../format.js";
 import type { GameData } from "../game.js";
 import { log, logError } from "../log.js";
@@ -12,7 +12,7 @@ import type {
   StatsCCEvent,
 } from "../statscc/types.js";
 import type { GuildConfigStore } from "../guilds.js";
-import type { LinkStore } from "../store.js";
+import type { LinkRecord, LinkStore } from "../store.js";
 import type { EventDedup } from "../webhooks/dedup.js";
 import {
   WebhookConfigError,
@@ -420,6 +420,24 @@ export function startHttpServer(options: HttpServerOptions): Server {
   return server;
 }
 
+/** Sends one match card per linked user who has DMs enabled. Failures are isolated. */
+export async function sendMatchUpdateDms(
+  client: Pick<Client, "users">,
+  linked: LinkRecord[],
+  embed: EmbedBuilder,
+): Promise<void> {
+  for (const record of linked) {
+    if (record.notifyOnMatch === false) continue;
+    try {
+      const user = await client.users.fetch(record.discordId);
+      await user.send({ embeds: [embed] });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      log(`Could not DM match update to ${record.discordId}: ${reason}`);
+    }
+  }
+}
+
 async function processEvent(event: StatsCCEvent, options: HttpServerOptions): Promise<void> {
   if (event.type !== "match.ended") return;
 
@@ -435,16 +453,7 @@ async function processEvent(event: StatsCCEvent, options: HttpServerOptions): Pr
 
   // Match-update DMs are independent of channel routing, so a linked user still
   // gets their result before a server has configured /config match-channel.
-  for (const record of linked) {
-    if (record.notifyOnMatch === false) continue;
-    try {
-      const user = await options.client.users.fetch(record.discordId);
-      await user.send({ embeds: [embed] });
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      log(`Could not DM match update to ${record.discordId}: ${reason}`);
-    }
-  }
+  await sendMatchUpdateDms(options.client, linked, embed);
 
   // Once a guild saves /config, per-guild settings win. The env channel is a
   // legacy fallback for a bot that has not been configured through Discord yet.
