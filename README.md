@@ -117,6 +117,21 @@ matches 45 s, operators 5 minutes and leaderboards 2 minutes; each client
 address is limited to 60 requests a minute. The API is read-only and never
 returns the API key.
 
+### Web dashboard
+
+When a file exists at `public/index.html`, `GET /` serves the SiegeTracker web
+dashboard from the same origin as the API. The page is built in the
+[SiegeTracker](https://github.com/qHideo/SiegeTracker) repository with
+`node web/build.mjs`; deploy `dist/` and that file together:
+
+```powershell
+powershell -File scripts\deploy-dashboard.ps1
+```
+
+Because the page and `/api` share an origin, it connects to the proxy
+automatically and needs no proxy URL. It still shows sample data until a player
+is searched.
+
 ## Quotas and caching
 
 - Sandbox: 100 requests/day, only test profiles. Free: 250/day and 5,000/month

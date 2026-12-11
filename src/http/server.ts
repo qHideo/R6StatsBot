@@ -1,4 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import type { Client } from "discord.js";
 import { matchEndedEmbed, type LinkedPlayer } from "../format.js";
 import type { GameData } from "../game.js";
@@ -20,6 +22,20 @@ import {
 const MAX_BODY_BYTES = 1_000_000;
 const RATE_LIMIT_PER_MINUTE = 60;
 const RATE_WINDOW_MS = 60_000;
+const DASHBOARD_FILE = fileURLToPath(new URL("../../public/index.html", import.meta.url));
+const DASHBOARD_CACHE_MS = 30_000;
+
+let dashboardCache: { body: Buffer; at: number } | null = null;
+
+async function readDashboard(): Promise<Buffer> {
+  const now = Date.now();
+  if (dashboardCache && now - dashboardCache.at < DASHBOARD_CACHE_MS) {
+    return dashboardCache.body;
+  }
+  const body = await readFile(DASHBOARD_FILE);
+  dashboardCache = { body, at: now };
+  return body;
+}
 
 export interface ApiOptions {
   client: StatsCCClient;
@@ -302,6 +318,28 @@ export function startHttpServer(options: HttpServerOptions): Server {
 
     if (request.method === "GET" && url.pathname === "/health") {
       response.writeHead(200, { "content-type": "text/plain" }).end("ok");
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/favicon.ico") {
+      response.writeHead(204).end();
+      return;
+    }
+
+    if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
+      try {
+        const body = await readDashboard();
+        response
+          .writeHead(200, {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache",
+          })
+          .end(body);
+      } catch {
+        response
+          .writeHead(503, { "content-type": "text/plain; charset=utf-8" })
+          .end("The dashboard file is missing. Upload public/index.html.");
+      }
       return;
     }
 
