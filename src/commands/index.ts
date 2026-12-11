@@ -1,5 +1,6 @@
 import { banCommand } from "./ban.js";
 import { compareCommand } from "./compare.js";
+import { configCommand } from "./config.js";
 import { helpCommand } from "./help.js";
 import { leaderboardCommand } from "./leaderboard.js";
 import { linkCommand } from "./link.js";
@@ -16,6 +17,7 @@ export const commands: Command[] = [
   banCommand,
   leaderboardCommand,
   linkCommand,
+  configCommand,
   helpCommand,
 ];
 

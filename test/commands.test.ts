@@ -32,6 +32,7 @@ test("all expected commands are registered", () => {
   assert.deepEqual(names, [
     "ban",
     "compare",
+    "config",
     "help",
     "leaderboard",
     "link",

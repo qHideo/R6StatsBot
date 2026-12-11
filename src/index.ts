@@ -4,6 +4,7 @@ import { commandData, commands } from "./commands/index.js";
 import { loadConfig } from "./config.js";
 import { deployCommands } from "./deploy.js";
 import { GameData } from "./game.js";
+import { GuildConfigStore } from "./guilds.js";
 import { log, logError } from "./log.js";
 import { StatsCCClient } from "./statscc/client.js";
 import { LinkStore } from "./store.js";
@@ -15,9 +16,10 @@ const api = new StatsCCClient(config.statsccApiKey);
 const game = new GameData(api);
 const links = new LinkStore(resolve(config.dataDir, "links.json"));
 links.load();
+const guilds = new GuildConfigStore(resolve(config.dataDir, "siegestats.db"));
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
-const context = { api, game, links, config };
+const context = { api, game, links, guilds, config };
 
 client.once(Events.ClientReady, async (ready) => {
   log(`Logged in as ${ready.user.tag} (${ready.user.id})`);
@@ -48,6 +50,7 @@ client.once(Events.ClientReady, async (ready) => {
       client,
       game,
       links,
+      guilds,
       dedup: new EventDedup(resolve(config.dataDir, "webhook-events.json")),
       api: config.apiEnabled ? { client: api, game } : undefined,
     });
@@ -74,6 +77,11 @@ async function shutdown(signal: string): Promise<void> {
     await client.destroy();
   } catch {
     // Client was already gone.
+  }
+  try {
+    guilds.close();
+  } catch {
+    // The database was already closed.
   }
   process.exit(0);
 }

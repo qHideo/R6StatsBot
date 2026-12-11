@@ -11,6 +11,7 @@ import type {
   MatchEndedEventData,
   StatsCCEvent,
 } from "../statscc/types.js";
+import type { GuildConfigStore } from "../guilds.js";
 import type { LinkStore } from "../store.js";
 import type { EventDedup } from "../webhooks/dedup.js";
 import {
@@ -50,6 +51,7 @@ export interface HttpServerOptions {
   client: Client;
   game: GameData;
   links: LinkStore;
+  guilds: GuildConfigStore;
   dedup: EventDedup;
   api?: ApiOptions;
 }
@@ -425,20 +427,22 @@ async function processEvent(event: StatsCCEvent, options: HttpServerOptions): Pr
   const linked = options.links.findManyByProfileIds(data.profiles.map((player) => player.profile_id));
   if (linked.length === 0) return;
 
-  if (!options.channelId) {
-    log("Match feed has linked players but MATCH_CHANNEL_ID is not set; skipping post.");
-    return;
-  }
-
-  let channel;
-  try {
-    channel = await options.client.channels.fetch(options.channelId);
-  } catch (error) {
-    logError(`Could not fetch match feed channel ${options.channelId}:`, error);
-    return;
-  }
-  if (!channel || !channel.isSendable()) {
-    logError(`Match feed channel ${options.channelId} is not a sendable channel.`);
+  // Once a guild saves /config, per-guild settings win. The env channel is a
+  // legacy fallback for a bot that has not been configured through Discord yet.
+  const guildConfigs = options.guilds.listAll();
+  let targets: string[];
+  if (guildConfigs.length > 0) {
+    targets = guildConfigs
+      .filter((guild) => guild.matchFeedEnabled && guild.matchChannelId)
+      .map((guild) => guild.matchChannelId as string);
+    if (targets.length === 0) {
+      log("Match feed is configured for guilds but no guild has an enabled channel; skipping post.");
+      return;
+    }
+  } else if (options.channelId) {
+    targets = [options.channelId];
+  } else {
+    log("Match feed has linked players but no guild channel or MATCH_CHANNEL_ID is set; skipping post.");
     return;
   }
 
@@ -446,9 +450,21 @@ async function processEvent(event: StatsCCEvent, options: HttpServerOptions): Pr
     discordId: record.discordId,
     profileId: record.profileId,
   }));
+  const embed = matchEndedEmbed(event as MatchEndedEvent, players, options.game);
 
-  await channel.send({
-    embeds: [matchEndedEmbed(event as MatchEndedEvent, players, options.game)],
-    allowedMentions: { users: players.map((player) => player.discordId) },
-  });
+  for (const channelId of new Set(targets)) {
+    try {
+      const channel = await options.client.channels.fetch(channelId);
+      if (!channel || !channel.isSendable()) {
+        logError(`Match feed channel ${channelId} is not a sendable channel.`);
+        continue;
+      }
+      await channel.send({
+        embeds: [embed],
+        allowedMentions: { users: players.map((player) => player.discordId) },
+      });
+    } catch (error) {
+      logError(`Could not post match feed to ${channelId}:`, error);
+    }
+  }
 }

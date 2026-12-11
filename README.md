@@ -16,6 +16,7 @@ feed that posts a result card when a linked player finishes a game.
 | `/ban <platform> <username>` | Ubisoft bans, third-party bans and cheat flags |
 | `/leaderboard [stat] [platform]` | Top 10 on the current season's ranked board |
 | `/link add\|remove\|show` | Link your Discord account to a profile for the match feed |
+| `/config match-channel\|match-feed\|timezone\|status` | Per-server settings; requires Manage Server |
 
 Platforms are `pc`, `playstation` and `xbox`. Usernames are the **current**
 in-game name; stats.cc matches those case-insensitively but not past aliases.
@@ -67,6 +68,13 @@ needing a token or API key.
 | `DATA_DIR` | no | Link/state storage (default `./data`) |
 | `AUTO_DEPLOY_COMMANDS` | no | Set `false` to skip command registration on boot |
 | `API_ENABLED` | no | Set `true` to serve the read-only tracker API on `WEBHOOK_PORT` |
+
+`MATCH_CHANNEL_ID` is now a **legacy fallback**. Each server should run
+`/config match-channel #channel` (plus `/config match-feed true` and
+`/config timezone Europe/London`). Once a server saves any setting, the
+per-guild SQLite table in `DATA_DIR/siegestats.db` controls match routing, so
+one bot can serve several Discord servers without posting every match into the
+same channel.
 
 ## Deploying to WitherPanel
 
